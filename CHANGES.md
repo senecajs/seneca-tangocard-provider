@@ -30,3 +30,17 @@ history.
   has no runtime dependencies.
 * `repository.url` uses `git+https`, `publishConfig` sets public access, and
   the package includes `CHANGES.md`.
+* Tests run on the Node.js test runner (`node:test`) with
+  `node:assert/strict` instead of jest 29. The tests stay in TypeScript:
+  `npm test` compiles them with `src/` into `dist-test/` (`tsc -p test`,
+  ignored by git) and runs them. The 6 tests are the same. `toEqual` is
+  `equal` or `deepEqual`, `toMatchObject` is `partialDeepStrictEqual`,
+  `toBeDefined` is `notEqual` to `undefined`, and `toBeTruthy` is `ok`. The
+  compile type-checks the tests, so the `list-order` test reads the `page`
+  property of the order list, which the entity types do not declare, through
+  an untyped value. The compile also writes `package.json` to `dist-test/`,
+  since the plugin reads its version from `../package.json`. `npm test`
+  prints a coverage report of `src/`, as jest did, with no threshold.
+  `test-nocov` runs the tests without it. jest, `@types/jest`, es-jest,
+  esbuild, `jest.config.js` and the `test-watch` script are removed. The
+  repository has an `.nvmrc` that selects Node.js 24.

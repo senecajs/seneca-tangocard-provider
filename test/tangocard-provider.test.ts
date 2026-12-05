@@ -1,7 +1,11 @@
 /* Copyright © 2022 Seneca Project Contributors, MIT License. */
 
+import { describe, test, before, after } from 'node:test'
+import assert from 'node:assert/strict'
+
 import * as Fs from 'fs'
 import * as Http from 'http'
+import * as Path from 'path'
 
 
 const Seneca = require('seneca')
@@ -10,7 +14,11 @@ const SenecaMsgTest = require('seneca-msg-test')
 import TangocardProvider from '../src/tangocard-provider'
 import TangocardProviderDoc from '../src/TangocardProvider-doc'
 
-const BasicMessages = require('./basic.messages.js')
+// npm test runs this file compiled, from dist-test/test. The fixture files
+// stay in test/.
+const TEST_DIR = Path.join(__dirname, '..', '..', 'test')
+
+const BasicMessages = require(Path.join(TEST_DIR, 'basic.messages.js'))
 
 
 // Live tests call the Tango Card RaaS integration API. They need Tango Card
@@ -22,7 +30,7 @@ const BasicMessages = require('./basic.messages.js')
 const ENV_VARS =
   ['TANGOCARD_KEY', 'TANGOCARD_NAME', 'TANGOCARD_CUSTID', 'TANGOCARD_ACCID']
 
-const LIVE = Fs.existsSync(__dirname + '/local-config.js') ||
+const LIVE = Fs.existsSync(TEST_DIR + '/local-config.js') ||
   ENV_VARS.every((n) => !!process.env[n])
 
 if (!LIVE) {
@@ -34,13 +42,13 @@ if (!LIVE) {
 
 let mock: MockRaasApi | null = null
 
-beforeAll(async () => {
+before(async () => {
   if (!LIVE) {
     mock = await makeMockRaasApi()
   }
 })
 
-afterAll(async () => {
+after(async () => {
   if (mock) {
     await mock.close()
   }
@@ -50,13 +58,13 @@ afterAll(async () => {
 describe('tangocard-provider', () => {
 
   test('happy', async () => {
-    expect(TangocardProvider).toBeDefined()
-    expect(TangocardProviderDoc).toBeDefined()
+    assert.notEqual(TangocardProvider, undefined)
+    assert.notEqual(TangocardProviderDoc, undefined)
 
     const seneca = await makeSeneca()
 
-    expect(await seneca.post('sys:provider,provider:tangocard,get:info'))
-      .toMatchObject({
+    assert.partialDeepStrictEqual(
+      await seneca.post('sys:provider,provider:tangocard,get:info'), {
         ok: true,
         name: 'tangocard',
       })
@@ -78,11 +86,11 @@ describe('tangocard-provider', () => {
     const list = await seneca.entity("provider/tangocard/brand").list$()
     // console.log('BRANDS', list)
 
-    expect(list.length > 0).toBeTruthy()
+    assert.ok(list.length > 0)
 
     if (mock) {
-      expect(list[0]).toMatchObject({ brandKey: 'B000001' })
-      expect(mock.calls[mock.calls.length - 1]).toEqual({
+      assert.partialDeepStrictEqual(list[0], { brandKey: 'B000001' })
+      assert.deepEqual(mock.calls[mock.calls.length - 1], {
         method: 'GET',
         url: '/raas/v2/catalogs',
         auth: 'Basic ' + Buffer.from(
@@ -100,11 +108,11 @@ describe('tangocard-provider', () => {
     const seneca = await makeSeneca()
 
     const list = await seneca.entity("provider/tangocard/customer").list$()
-    expect(Array.isArray(list)).toBeTruthy()
+    assert.ok(Array.isArray(list))
 
     if (mock) {
-      expect(list.length).toEqual(1)
-      expect(list[0]).toMatchObject({
+      assert.equal(list.length, 1)
+      assert.partialDeepStrictEqual(list[0], {
         customerIdentifier: process.env.TANGOCARD_CUSTID
       })
     }
@@ -118,12 +126,14 @@ describe('tangocard-provider', () => {
 
     const list = await seneca.entity("provider/tangocard/order")
       .list$({ elementsPerBlock: 10 })
-    expect(Array.isArray(list)).toBeTruthy()
-    expect(list.page).toBeDefined()
+    assert.ok(Array.isArray(list))
+
+    // The entity types declare an array, without the page property.
+    assert.notEqual((list as any).page, undefined)
 
     if (mock) {
-      expect(mock.calls[mock.calls.length - 1].url)
-        .toEqual('/raas/v2/orders?elementsPerBlock=10')
+      assert.equal(mock.calls[mock.calls.length - 1].url,
+        '/raas/v2/orders?elementsPerBlock=10')
     }
 
     await seneca.close()
@@ -147,7 +157,7 @@ describe('tangocard-provider', () => {
       },
     }).save$()
 
-    expect(order).toMatchObject({
+    assert.partialDeepStrictEqual(order, {
       id: 'RA261121-0001-01',
       referenceOrderID: 'RA261121-0001-01',
       utid: 'U000001',
@@ -156,7 +166,7 @@ describe('tangocard-provider', () => {
 
     // The plugin adds the customer and account from the provider keys, and
     // the defaults of the entity.order.save option.
-    expect(mock!.calls[mock!.calls.length - 1]).toMatchObject({
+    assert.partialDeepStrictEqual(mock!.calls[mock!.calls.length - 1], {
       method: 'POST',
       url: '/raas/v2/orders',
       body: {
@@ -186,7 +196,7 @@ async function makeSeneca() {
     .use('@seneca/entity')
     .use('@seneca/env', {
       // debug: true,
-      file: [__dirname + '/local-env.js;?'],
+      file: [TEST_DIR + '/local-env.js;?'],
       var: {
         $TANGOCARD_KEY: String,
         $TANGOCARD_NAME: String,
