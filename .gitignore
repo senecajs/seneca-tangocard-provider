@@ -113,3 +113,6 @@ test/local-env.js
 
 # Tests compiled by npm test (tsc -p test).
 dist-test/
+
+# Built by npm run build, also before a publish.
+dist/
